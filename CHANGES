@@ -1,3 +1,16 @@
+v1.12.12
+========
+Security
+--------
+
+- [GHSA-rqhm-7jx8-ff5q] ``SFType`` methods now also raise ``ValueError``
+  when a record Id or other caller-supplied path segment contains a ``.`` or
+  ``..`` segment once percent-decoded, such as ``%2e%2e/``, ``..%2F``, or
+  ``..%09/``. The 1.12.11 check ran before ``requests`` decoded ``%2e`` and
+  before Salesforce decoded ``%2F``, so these could still send the app's
+  authenticated request to other REST API endpoints on the same instance.
+  Reported by Alex Swindler.
+
 v1.12.11
 ========
 Security
