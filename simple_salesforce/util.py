@@ -6,7 +6,7 @@ from typing import Any, Iterable, List, Mapping, MutableMapping, NamedTuple, \
     NoReturn, \
     Optional, \
     TypeVar, Union
-from urllib.parse import urljoin
+from urllib.parse import unquote, urljoin, urlsplit
 
 import requests
 
@@ -57,6 +57,16 @@ def getUniqueElementValueFromXmlString(
     return elementValue
 
 
+# Characters a server may ignore at either end of a path segment before it
+# resolves "." and "..": the ASCII controls and space, plus DEL.
+_SEGMENT_PADDING = ''.join(map(chr, range(0x21))) + '\x7f'
+
+
+def _is_dot_segment(segment: str) -> bool:
+    """Check for a dot segment after stripping path parameters and padding."""
+    return segment.split(';', 1)[0].strip(_SEGMENT_PADDING) in ('.', '..')
+
+
 def safe_urljoin(base: str, path: str) -> str:
     """Join ``path`` onto ``base``, refusing any result outside ``base``.
 
@@ -64,9 +74,15 @@ def safe_urljoin(base: str, path: str) -> str:
     network-path reference (``//host``), and resolves ``..`` segments. A
     caller-supplied record Id could otherwise send an authenticated request,
     including its bearer token, to an arbitrary host.
+
+    Salesforce can resolve dot segments after decoding slashes and stripping
+    trailing tabs. Decode the path component for validation only, so external
+    IDs keep their original encoding.
     """
     url = urljoin(base, path)
-    if not url.startswith(base):
+    resource_path = unquote(urlsplit(path).path).replace('\\', '/')
+    if not url.startswith(base) or any(
+            _is_dot_segment(segment) for segment in resource_path.split('/')):
         raise ValueError(f'{path!r} is not a path relative to the Salesforce '
                          f'resource URL')
     return url

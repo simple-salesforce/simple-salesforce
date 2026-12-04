@@ -1337,8 +1337,7 @@ class TestSalesforce(unittest.TestCase):
 
 
 class TestRecordUrlInjection(unittest.TestCase):
-    """Caller-supplied identifiers must not redirect authenticated requests
-    away from the Salesforce instance (GHSA-x99m-vxr3-6j4w)"""
+    """Caller-supplied identifiers must keep requests within the sObject URL."""
 
     MALICIOUS_PATHS = (
         'https://attacker.example/leak',
@@ -1347,10 +1346,16 @@ class TestRecordUrlInjection(unittest.TestCase):
         ' https://attacker.example/leak',
         '/services/data/v59.0/sobjects/Account/001',
         '../Account/001',
+        # requests sends %2e as "."
+        '%2e%2e/Account/001',
+        '.%2E/Account/001',
+        # Salesforce decodes slashes and strips trailing tabs from dot segments
+        '..%2F..%2FAccount%2F001',
+        '..%09/..%09/Account/001',
         )
 
-    def _assert_rejected(self, call):
-        for path in self.MALICIOUS_PATHS:
+    def _assert_rejected(self, call, paths=MALICIOUS_PATHS):
+        for path in paths:
             with self.subTest(path=path):
                 with self.assertRaises(ValueError):
                     call(path)
@@ -1367,6 +1372,14 @@ class TestRecordUrlInjection(unittest.TestCase):
         sf_type = _create_sf_type()
         self._assert_rejected(
             lambda path: sf_type.get_by_custom_id(path, 'value'))
+
+    @responses.activate
+    def test_get_by_custom_id_value(self):
+        """Check the quoted external ID value with a valid field name."""
+        sf_type = _create_sf_type()
+        self._assert_rejected(
+            lambda value: sf_type.get_by_custom_id('ExtId__c', value),
+            ('../..',))
 
     @responses.activate
     def test_upsert(self):
@@ -1388,9 +1401,9 @@ class TestRecordUrlInjection(unittest.TestCase):
     @responses.activate
     def test_describe_layout(self):
         """describe_layout refuses record ids that escape the sobject url"""
-        sf_type = _create_sf_type()
         self._assert_rejected(
-            lambda path: sf_type.describe_layout('../../../../' + path))
+            _create_sf_type().describe_layout,
+            ('../../../Account/001', '..%2F..%2F..%2Flimits'))
 
     @responses.activate
     def test_update_base64(self):

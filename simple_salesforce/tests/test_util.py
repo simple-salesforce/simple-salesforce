@@ -135,3 +135,51 @@ class TestSafeUrljoin(unittest.TestCase):
             with self.subTest(path=path):
                 with self.assertRaises(ValueError):
                     safe_urljoin(self.BASE, path)
+
+    def test_percent_encoded_traversal_is_rejected(self):
+        """requests sends %2e as ".", so encoded ".." segments raise too"""
+        for path in ('%2e%2e/Account/001',
+                     '%2E%2E/Account/001',
+                     '.%2e/Account/001',
+                     '%2e./Account/001',
+                     'a/%2e%2e/%2e%2e/Account/001',
+                     '%2e%2e/%2e%2e/query/?q=SELECT+Id+FROM+User'):
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):
+                    safe_urljoin(self.BASE, path)
+
+    def test_ambiguous_dot_segments_are_rejected(self):
+        """Reject dot segments even with ambiguous separators or padding."""
+        for path in ('..%2F..%2Flimits',           # %2F decodes to "/"
+                     '..%2f..%2flimits',           # lower-case hex
+                     '..%5C..%5Climits',           # conservative separator check
+                     '%2e%2e%2f%2e%2e%2flimits',   # every separator encoded
+                     '..;/..;/limits',             # conservative parameter check
+                     '..%3B%2F..%3B%2Flimits',     # encoded ";" and "/"
+                     '..%09/..%09/limits',         # a trailing tab
+                     '..%0d/..%0d/limits',         # a trailing carriage return
+                     'ExtId__c/name%3Fvalue/%2e',
+                     'ExtId__c/name%23value/%2e'):
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):
+                    safe_urljoin(self.BASE, path)
+
+    def test_allowed_paths_keep_their_encoding(self):
+        """Preserve literal values, percent escapes, queries and fragments."""
+        for path in (
+                'ExtId__c/a%2Db',
+                'ExtId__c/a%2Db%',
+                'ExtId__c/50%off',
+                'ExtId__c/..%3Fdraft',
+                'ExtId__c/..%23draft',
+                'record?value=/../',
+                'record#value/../',
+                '%252e%252e/',
+                'ExtId__c/1..5',           # ".." inside a value
+                'ExtId__c/a%2Fb',          # an encoded slash in a value
+                '..%EF%BC%8F..%EF%BC%8Flimits',   # fullwidth solidus, not "/"
+                '%C0%AE%C0%AE/%C0%AE%C0%AE/limits',  # overlong, not "."
+                '..%252F..%252Flimits',    # double-encoded, sent as %252F
+                ):
+            with self.subTest(path=path):
+                self.assertEqual(safe_urljoin(self.BASE, path), self.BASE + path)
