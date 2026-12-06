@@ -17,7 +17,7 @@ from contextlib import closing
 from enum import Enum
 from functools import partial
 from time import sleep
-from typing import Any, AnyStr, Dict, Generator, List, MutableMapping, \
+from typing import Any, AnyStr, Dict, Generator, Iterator, List, MutableMapping, \
     Optional, Tuple, Union
 from typing_extensions import Literal, NotRequired, TypedDict
 
@@ -128,6 +128,14 @@ MAX_INGEST_JOB_PARALLELISM = 10  # TODO: ? Salesforce limits
 DEFAULT_QUERY_PAGE_SIZE = 50000
 
 
+def _read_csv_header(reader: Iterator[List[str]]) -> List[str]:
+    """Read the header required by Bulk API 2.0 ingest files."""
+    header = next(reader, None)
+    if not header:
+        raise SalesforceBulkV2LoadError("CSV must contain a header row")
+    return header
+
+
 def _split_csv(
         filename: Optional[str] = None,
         records: Optional[str] = None,
@@ -184,7 +192,7 @@ def _split_csv(
         return buffer
 
     def _split(csv_reader) -> Generator[Tuple[int, str], None, None]:
-        fieldnames = next(csv_reader)
+        fieldnames = _read_csv_header(csv_reader)
         records_size = 0
         bytes_size = 0
         buff: List[List[str]] = []
@@ -238,13 +246,15 @@ def _count_csv(
             reader = csv.reader(
                 bis, delimiter=dl, lineterminator=le, quoting=quoting
             )
-            if skip_header: next(reader)
+            if skip_header:
+                _read_csv_header(reader)
             count = sum(1 for _ in reader)
     elif data:
         reader = csv.reader(
             io.StringIO(data), delimiter=dl, lineterminator=le, quoting=quoting
         )
-        if skip_header: next(reader)
+        if skip_header:
+            _read_csv_header(reader)
         count = sum(1 for _ in reader)
     else:
         raise ValueError("Either filename or data must be provided")
@@ -297,7 +307,7 @@ def _get_csv_fieldnames(
             reader = csv.reader(
                 bis, delimiter=dl, lineterminator=le, quoting=quoting
             )
-            filenames = next(reader)
+            filenames = _read_csv_header(reader)
     elif records:
         filenames = list(records[0].keys())
     else:
