@@ -4,6 +4,10 @@ Bulk API Usage Notes
 
 It is worth noting that the Bulk API is a common resource to build applications that extract or import data regularly on the Salesforce Platform. Its error messages can sometimes be cryptic, however. For example, if you try to insert a record with a duplicate external ID, you will get an error message that says "Duplicate External ID specified: [External ID Field Name]". This is not very helpful, as it does not tell you which record is causing the problem. You will need to query the records to find the duplicate. This is a common issue with the Bulk API, and it is worth noting that you will need to handle these errors in your application.
 
+If submitting a batch to Bulk API v1 raises an error, the client attempts to
+abort the job and raises the original error. An abort prevents queued batches
+from starting but does not roll back batches that have already been processed.
+
 Exception Code "InvalidBatch" with message "Records not processed"
 ==================================================================
 

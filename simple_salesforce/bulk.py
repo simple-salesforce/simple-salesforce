@@ -3,9 +3,10 @@
 import concurrent.futures
 import json
 from collections import OrderedDict
+from contextlib import contextmanager, suppress
 from functools import partial
 from time import sleep
-from typing import Any, Dict, Iterable, List, Optional, Union, cast
+from typing import Any, Dict, Iterable, Iterator, List, Optional, Union, cast
 
 import requests
 
@@ -182,10 +183,11 @@ class SFBulkType:
                    job_id: str
                    ) -> Any:
         """ Close a bulk job """
-        payload = {
-            'state': 'Closed'
-            }
+        return self._set_job_state(job_id, 'Closed')
 
+    def _set_job_state(self, job_id: str, state: str) -> Any:
+        """Update an existing bulk job."""
+        payload = {'state': state}
         url = f'{self.bulk_url}job/{job_id}'
 
         result = call_salesforce(url=url,
@@ -197,6 +199,16 @@ class SFBulkType:
                                                  )
                                  )
         return result.json(object_pairs_hook=OrderedDict)
+
+    @contextmanager
+    def _abort_on_upload_failure(self, job_id: str) -> Iterator[None]:
+        """Abort failed submissions without masking the original error."""
+        try:
+            yield
+        except Exception:
+            with suppress(Exception):
+                self._set_job_state(job_id, 'Aborted')
+            raise
 
     def _get_job(self,
                  job_id: str
@@ -475,23 +487,23 @@ class SFBulkType:
                                        use_serial=use_serial,
                                        external_id_field=external_id_field
                                        )
-                if batch_size == 'auto':
-                    batches = self._add_autosized_batches(job=job['id'],
-                                                          data=data,
-                                                          operation=operation
-                                                          )
-                else:
-                    batch_size = cast(int,
-                                      batch_size
-                                      )
-                    batches = [
-                        self._add_batch(job_id=job['id'],
-                                        data=i,
-                                        operation=operation
-                                        )
-                        for i in
-                        [data[i * batch_size:(i + 1) * batch_size]
-                         for i in range(len(data) // batch_size + 1)] if i]
+                with self._abort_on_upload_failure(job['id']):
+                    if batch_size == 'auto':
+                        batches = self._add_autosized_batches(
+                            job=job['id'], data=data, operation=operation
+                        )
+                    else:
+                        batch_size = cast(int,
+                                          batch_size
+                                          )
+                        batches = [
+                            self._add_batch(job_id=job['id'],
+                                            data=i,
+                                            operation=operation
+                                            )
+                            for i in
+                            [data[i * batch_size:(i + 1) * batch_size]
+                             for i in range(len(data) // batch_size + 1)] if i]
 
                 multi_thread_worker = partial(self.worker,
                                               operation=operation,
@@ -518,10 +530,11 @@ class SFBulkType:
                                    external_id_field=external_id_field
                                    )
 
-            batch = self._add_batch(job_id=job['id'],
-                                    data=data,
-                                    operation=operation
-                                    )
+            with self._abort_on_upload_failure(job['id']):
+                batch = self._add_batch(job_id=job['id'],
+                                        data=data,
+                                        operation=operation
+                                        )
 
             self._close_job(job_id=job['id'])
 
