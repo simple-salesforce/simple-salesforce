@@ -33,6 +33,42 @@ class TestSFBulkHandler(unittest.TestCase):
         self.assertEqual(tests.BULK_HEADERS, bulk_handler.headers)
 
 
+    def test_detailed_results_decode_batch_request_once(self):
+        """Reuse decoded upload records when building detailed results."""
+        client = Salesforce(session_id=tests.SESSION_ID,
+                            instance_url=tests.SERVER_URL)
+        request = mock.Mock(spec=requests.Response)
+        request.json.return_value = [
+            {"Name": "First", "Account__r": {"ExternalId__c": "abc"}},
+            {"Name": "Second"},
+        ]
+        result = mock.Mock(spec=requests.Response)
+        result.json.return_value = [{"success": True}, {"success": False}]
+        contact = client.bulk.Contact
+
+        with mock.patch.object(
+            contact, "_get_batch", return_value={"state": "Completed"},
+        ), mock.patch(
+            "simple_salesforce.bulk.call_salesforce",
+            side_effect=[request, result],
+        ):
+            records = list(contact.worker(
+                {"id": "Batch-1", "jobId": "Job-1"},
+                operation="insert",
+                include_detailed_results=True,
+            ))
+
+        self.assertEqual(records, [[
+            {
+                "Name": "First",
+                "Account__r.ExternalId__c": "abc",
+                "success": True,
+            },
+            {"Name": "Second", "success": False},
+        ]])
+        request.json.assert_called_once_with()
+
+
 class TestSFBulkType(unittest.TestCase):
     """Test SFBulkType"""
 
