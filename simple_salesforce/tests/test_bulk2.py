@@ -241,6 +241,36 @@ class TestSFBulk2Type(unittest.TestCase):
         self.assertIs(client.bulk2_url, contact.bulk2_url)
         self.assertEqual(tests.BULKv2_HEADERS, contact.headers)
 
+    def test_insert_preserves_upload_error_when_cleanup_fails(self):
+        client = Salesforce(
+            session_id=tests.SESSION_ID,
+            instance_url=tests.SERVER_URL,
+            session=requests.Session(),
+        )
+        contact = client.bulk2.Contact
+        upload_error = SalesforceBulkV2LoadError("Upload rejected")
+        cleanup_error = requests.ConnectionError("Cleanup connection lost")
+
+        for failure in ("status", "abort"):
+            with self.subTest(failure=failure), patch.object(contact, "_client") as bulk:
+                bulk.create_job.return_value = {"id": "Job-1", "state": JobState.open}
+                bulk.upload_job_data.side_effect = upload_error
+                bulk.get_job.return_value = {"state": JobState.open}
+                if failure == "status":
+                    bulk.get_job.side_effect = cleanup_error
+                else:
+                    bulk.abort_job.side_effect = cleanup_error
+
+                with self.assertRaises(SalesforceBulkV2LoadError) as caught:
+                    contact.insert(records=self.insert_data)
+
+                self.assertIs(caught.exception, upload_error)
+                bulk.get_job.assert_called_once_with("Job-1", False)
+                if failure == "status":
+                    bulk.abort_job.assert_not_called()
+                else:
+                    bulk.abort_job.assert_called_once_with("Job-1", False)
+
     @responses.activate
     def test_insert(self):
         """Test bulk2 insert records"""
