@@ -456,6 +456,8 @@ class SFBulkType:
                            int
                            ) or batch_size == 'auto'):
             raise ValueError('batch size should be auto or an integer')
+        if isinstance(batch_size, int) and batch_size <= 0:
+            raise ValueError('batch_size must be positive or auto')
         results: Iterable[Iterable[Any]]
         if operation not in ('query', 'queryAll'):
             # Checks if data is present

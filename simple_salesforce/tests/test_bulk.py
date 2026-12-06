@@ -33,6 +33,23 @@ class TestSFBulkHandler(unittest.TestCase):
         self.assertEqual(tests.BULK_HEADERS, bulk_handler.headers)
 
 
+    def test_insert_rejects_nonpositive_batch_size(self):
+        """Reject invalid batch sizes before sending requests."""
+        client = Salesforce(session_id=tests.SESSION_ID,
+                            instance_url=tests.SERVER_URL)
+
+        for batch_size in (0, -1):
+            with self.subTest(batch_size=batch_size), mock.patch.object(
+                SFBulkType, "_create_job", return_value={"id": "job"},
+            ) as create_job, mock.patch.object(SFBulkType, "_close_job"):
+                with self.assertRaisesRegex(
+                    ValueError, "batch_size must be positive",
+                ):
+                    client.bulk.Contact.insert([{"Name": "Example"}],
+                                               batch_size=batch_size)
+                create_job.assert_not_called()
+
+
 class TestSFBulkType(unittest.TestCase):
     """Test SFBulkType"""
 
