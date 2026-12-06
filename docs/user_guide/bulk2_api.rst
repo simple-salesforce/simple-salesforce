@@ -90,6 +90,9 @@ Download records(low memory usage):
     )
 
 
+Pass ``include_deleted=True`` to download results using the Bulk API 2.0
+``queryAll`` operation, which includes deleted records.
+
 Delete records (soft deletion):
 
 .. code-block:: text

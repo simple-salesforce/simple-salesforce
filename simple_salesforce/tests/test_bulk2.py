@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from functools import partial
 from unittest.mock import patch
 
+import pytest
 import requests
 import responses
 
@@ -611,3 +612,22 @@ class TestSFBulk2Type(unittest.TestCase):
             client.bulk2.Contact.get_unprocessed_records("Job-1", file=csv_file)
             with open(csv_file, "r", encoding="utf-8") as bis:
                 self.assertEqual(expected_results, bis.read())
+
+
+@pytest.mark.parametrize(
+    ("options", "expected_operation"),
+    [({}, Operation.query), ({"include_deleted": True}, Operation.query_all)],
+)
+def test_download_selects_query_operation(options, expected_operation, tmp_path):
+    """Downloading query results can include deleted records."""
+    sf = Salesforce(instance="example.salesforce.com", session_id="test")
+    account = sf.bulk2.Account
+    query = "SELECT Id FROM Account"
+    result = {"locator": "", "number_of_records": 1, "file": "results.csv"}
+    with (
+        patch.object(account._client, "create_job", return_value={"id": "job"}) as create,
+        patch.object(account._client, "wait_for_job"),
+        patch.object(account._client, "download_job_data", return_value=result),
+    ):
+        assert account.download(query, str(tmp_path), **options) == [result]
+    assert create.call_args.args[:2] == (expected_operation, query)

@@ -1253,11 +1253,14 @@ class SFBulk2Type:
             column_delimiter: ColumnDelimiter = ColumnDelimiter.COMMA,
             line_ending: LineEnding = LineEnding.LF,
             wait: int = 5,
+            *,
+            include_deleted: bool = False,
             ) -> List[QueryResult]:
         """bulk 2.0 query stream to file, avoiding high memory usage
 
         Arguments:
         * query -- SOQL query
+        * include_deleted -- use queryAll to include deleted records
         * max_records -- max records to retrieve per batch, default 50000
 
         Returns:
@@ -1269,7 +1272,7 @@ class SFBulk2Type:
             raise SalesforceBulkV2LoadError(f"Path does not exist: {path}")
 
         res = self._client.create_job(
-            Operation.query,
+            Operation.query_all if include_deleted else Operation.query,
             query,
             column_delimiter,
             line_ending
