@@ -17,6 +17,7 @@ import responses
 from simple_salesforce import tests
 from simple_salesforce.api import Salesforce
 from simple_salesforce.bulk2 import JobState, Operation, SalesforceBulkV2LoadError
+from simple_salesforce.exceptions import SalesforceOperationError
 
 # pylint: disable=line-too-long,missing-docstring
 
@@ -52,6 +53,30 @@ def temp_csv_file():
 
 class TestSFBulk2Handler(unittest.TestCase):
     """Test for SFBulkHandler"""
+
+    def test_query_polling_does_not_sleep_past_timeout(self):
+        account = Salesforce(
+            session_id=tests.SESSION_ID,
+            instance_url=tests.SERVER_URL,
+            session=requests.Session(),
+        ).bulk2.Account
+
+        for wait, expected_sleeps in ((8, [3]), (2, [2, 1])):
+            with self.subTest(wait=wait):
+                sleeps = []
+
+                client_path = "simple_salesforce.bulk2._Bulk2Client"
+                with (
+                    patch("simple_salesforce.bulk2.monotonic", lambda log=sleeps: sum(log)),
+                    patch("simple_salesforce.bulk2.sleep", sleeps.append),
+                    patch(f"{client_path}.DEFAULT_WAIT_TIMEOUT_SECONDS", 3),
+                    patch(f"{client_path}.create_job", return_value={"id": "Job-1"}),
+                    patch(f"{client_path}.get_job", return_value={"state": "InProgress"}),
+                    self.assertRaisesRegex(SalesforceOperationError, "Job timeout"),
+                ):
+                    list(account.query("SELECT Id FROM Account", wait=wait))
+
+                self.assertEqual(sleeps, expected_sleeps)
 
     def test_bulk2_handler(self):
         """Test bulk2 handler creation"""
