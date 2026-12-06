@@ -689,7 +689,7 @@ Upsert records from dict:
           {'Custom_Id__c': 'CustomID2', 'LastName': 'Y'}
         ]
 
-    sf.bulk2.Contact.upsert(records=df.to_dict(orient='records'), external_id_field='Custom_Id__c')
+    sf.bulk2.Contact.upsert(records=data, external_id_field='Custom_Id__c')
 
 
 Query records:
