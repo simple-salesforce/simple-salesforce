@@ -694,16 +694,32 @@ Upsert records from dict:
 
 Query records:
 
+``query()`` yields one CSV string per result page, not one item per
+record. For example, a query returning ten records can yield a single page.
+
 .. code-block:: python
 
-    query = 'SELECT Id, Name FROM Account LIMIT 100000'
+    import csv
+    from io import StringIO
 
-    results = sf.bulk2.Account.query(
-        query, max_records=50000, column_delimiter="COMMA", line_ending="LF"
-    )
-    for i, data in enumerate(results):
-        with open(f"results/part-{1}.csv", "w") as bos:
-            bos.write(data)
+    query = "SELECT Id, Name FROM Account LIMIT 100000"
+    for page in sf.bulk2.Account.query(query, max_records=50000):
+        for row in csv.DictReader(StringIO(page, newline="")):
+            print(row["Id"], row["Name"])
+
+To keep the CSV pages as files instead, use a different filename for each page:
+
+.. code-block:: python
+
+    from pathlib import Path
+
+    output_dir = Path("results")
+    output_dir.mkdir(exist_ok=True)
+    for i, page in enumerate(sf.bulk2.Account.query(query, max_records=50000)):
+        with (output_dir / f"part-{i}.csv").open(
+            "w", encoding="utf-8", newline=""
+        ) as output:
+            output.write(page)
 
 
 Download records(low memory usage):
