@@ -6,6 +6,7 @@ import datetime
 import http.client as http
 import io
 import json
+import logging
 import math
 import os
 import re
@@ -31,6 +32,8 @@ from .exceptions import (
     SalesforceOperationError,
     )
 from .util import call_salesforce
+
+logger = logging.getLogger(__name__)
 
 
 # pylint: disable=missing-class-docstring,invalid-name,too-many-arguments,
@@ -894,17 +897,16 @@ class SFBulk2Type:
                 f"Failed to upload job data. Response content: {res}"
                 )
         except Exception:
-            res = self._client.get_job(job_id,
-                                       False
-                                       )
-            if res["state"] in (
-                    JobState.upload_complete,
-                    JobState.in_progress,
-                    JobState.open,
-                    ):
-                self._client.abort_job(job_id,
-                                       False
-                                       )
+            try:
+                res = self._client.get_job(job_id, False)
+                if res["state"] in (
+                        JobState.upload_complete,
+                        JobState.in_progress,
+                        JobState.open,
+                        ):
+                    self._client.abort_job(job_id, False)
+            except Exception:  # pylint: disable=broad-except
+                logger.warning("Could not clean up Bulk API 2.0 job %s", job_id)
             raise
 
     def _constrain_id_only(
