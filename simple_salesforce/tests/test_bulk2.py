@@ -241,28 +241,6 @@ class TestSFBulk2Type(unittest.TestCase):
         self.assertIs(client.bulk2_url, contact.bulk2_url)
         self.assertEqual(tests.BULKv2_HEADERS, contact.headers)
 
-    def test_interrupted_ingest_download_preserves_destination(self):
-        contact = Salesforce(session_id="session", instance="example.com").bulk2.Contact
-
-        def interrupted_stream():
-            yield b"partial"
-            raise requests.exceptions.ChunkedEncodingError("disconnected")
-
-        with tempfile.TemporaryDirectory() as directory:
-            path = os.path.join(directory, "results.csv")
-            with open(path, "wb") as output:
-                output.write(b"existing")
-            with patch("simple_salesforce.bulk2.call_salesforce") as request:
-                result = request.return_value
-                result.iter_content.return_value = interrupted_stream()
-                with self.assertRaises(requests.exceptions.ChunkedEncodingError):
-                    contact.get_successful_records("job", file=path)
-
-            result.close.assert_called_once()
-            with open(path, "rb") as output:
-                self.assertEqual(output.read(), b"existing")
-            self.assertEqual(os.listdir(directory), ["results.csv"])
-
     @responses.activate
     def test_insert(self):
         """Test bulk2 insert records"""
@@ -577,6 +555,28 @@ class TestSFBulk2Type(unittest.TestCase):
             self.assertTrue(request.call_args.kwargs.get("stream"))
             with open(csv_file, "r", encoding="utf-8") as bis:
                 self.assertEqual(expected_results, bis.read())
+
+    def test_interrupted_ingest_download_preserves_destination(self):
+        contact = Salesforce(session_id="session", instance="example.com").bulk2.Contact
+
+        def interrupted_stream():
+            yield b"partial"
+            raise requests.exceptions.ChunkedEncodingError("disconnected")
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "results.csv")
+            with open(path, "wb") as output:
+                output.write(b"existing")
+            with patch("simple_salesforce.bulk2.call_salesforce") as request:
+                result = request.return_value
+                result.iter_content.return_value = interrupted_stream()
+                with self.assertRaises(requests.exceptions.ChunkedEncodingError):
+                    contact.get_successful_records("job", file=path)
+
+            result.close.assert_called_once()
+            with open(path, "rb") as output:
+                self.assertEqual(output.read(), b"existing")
+            self.assertEqual(os.listdir(directory), ["results.csv"])
 
     @responses.activate
     def test_get_unprocessed_record_results(self):
