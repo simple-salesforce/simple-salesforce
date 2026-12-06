@@ -942,6 +942,8 @@ class SFBulk2Type:
             wait: int = 5,
             ) -> List[Dict[str, int]]:
         """Upload csv file to Salesforce"""
+        if concurrency < 1:
+            raise ValueError("concurrency must be at least 1")
         if csv_file and records:
             raise SalesforceBulkV2LoadError("Cannot include both file and "
                                             "records"
@@ -1052,7 +1054,7 @@ class SFBulk2Type:
             quoting: int = csv.QUOTE_MINIMAL,
             wait: int = 5,
             ) -> List[Dict[str, int]]:
-        """insert records"""
+        """Insert records with a positive number of concurrent uploads."""
         return self._upload_file(
             Operation.insert,
             csv_file=csv_file,

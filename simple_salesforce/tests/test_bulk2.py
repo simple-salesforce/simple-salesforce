@@ -398,6 +398,14 @@ class TestSFBulk2Type(unittest.TestCase):
                 )
             )
 
+    def test_insert_rejects_nonpositive_concurrency(self):
+        contact = Salesforce(session_id="session", instance="example.com").bulk2.Contact
+        for concurrency in (0, -1):
+            with self.subTest(concurrency=concurrency), patch.object(contact, "_upload_data") as upload:
+                with self.assertRaisesRegex(ValueError, "concurrency must be at least 1"):
+                    contact.insert(records=[{"Name": "Example"}], concurrency=concurrency)
+                upload.assert_not_called()
+
     @responses.activate
     def test_query(self):
         """Test bulk2 query records"""
