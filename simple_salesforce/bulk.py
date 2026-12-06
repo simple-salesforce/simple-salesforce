@@ -291,12 +291,12 @@ class SFBulkType:
  
         url = f'{self.bulk_url}job/{job_id}/batch/{batch_id}/request'
  
-        batch_request = call_salesforce(url=url,
-                                        method='GET',
-                                        session=self.session,
-                                        headers=self.headers
-                                        )
- 
+        request_records = call_salesforce(url=url,
+                                          method='GET',
+                                          session=self.session,
+                                          headers=self.headers
+                                          ).json()
+
         batch_results = self._get_batch_results(job_id,
                                                batch_id,
                                                operation='batch_results'
@@ -314,7 +314,7 @@ class SFBulkType:
                     k: v
                     }
                                           for k, v in
-                                          batch_request.json()[idx].items()]
+                                          request_records[idx].items()]
                 for request_field in flattened_request_dict:
                     i.update(request_field)
                 results.append(i)
