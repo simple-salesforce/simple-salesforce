@@ -920,6 +920,11 @@ class SFBulk2Type:
             line_ending=kwargs["line_ending"],
             quoting=kwargs["quoting"]
         )
+        if records and not csv_file:
+            for record in records:
+                if record.keys() != {"Id"}:
+                    header = list(record)
+                    break
         if header != ["Id"]:
             raise SalesforceBulkV2LoadError(
                 f"InvalidBatch: The 'delete/hard_delete' batch must contain "

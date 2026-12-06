@@ -611,3 +611,17 @@ class TestSFBulk2Type(unittest.TestCase):
             client.bulk2.Contact.get_unprocessed_records("Job-1", file=csv_file)
             with open(csv_file, "r", encoding="utf-8") as bis:
                 self.assertEqual(expected_results, bis.read())
+
+
+class TestBulk2DeleteHeaders(unittest.TestCase):
+    """Check all delete records before submitting an ingest job."""
+
+    def test_rejects_invalid_fields_after_first_record(self):
+        account = Salesforce(instance="example.salesforce.com", session_id="test").bulk2.Account
+        for operation in (account.delete, account.hard_delete):
+            for invalid in ({}, {"Id": "second", "Name": "unexpected"}):
+                with self.subTest(operation=operation.__name__, record=invalid):
+                    with patch.object(account, "_upload_file") as upload:
+                        with self.assertRaisesRegex(SalesforceBulkV2LoadError, "only 'Id'"):
+                            operation(records=[{"Id": "first"}, invalid])
+                        upload.assert_not_called()
