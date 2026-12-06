@@ -1192,6 +1192,27 @@ class TestSalesforce(unittest.TestCase):
             })
 
     @responses.activate
+    def test_sobject_get_uses_client_float_parser(self):
+        """SObject handlers preserve the configured decimal precision."""
+        responses.add(
+            responses.GET,
+            re.compile(r'^https://.*/sobjects/CurrencyType/444$'),
+            body='{"ConversionRate": 0.1234567890123456789}',
+            status=http.OK,
+        )
+        client = Salesforce(
+            session_id=tests.SESSION_ID,
+            instance_url=tests.SERVER_URL,
+            session=requests.Session(),
+            parse_float=decimal.Decimal,
+        )
+
+        result = client.CurrencyType.get('444')
+        self.assertEqual(
+            result['ConversionRate'], decimal.Decimal('0.1234567890123456789')
+        )
+
+    @responses.activate
     def test_query_parse_float_to_decimal(self):
         """Test querying generates float as Decimal values"""
         responses.add(

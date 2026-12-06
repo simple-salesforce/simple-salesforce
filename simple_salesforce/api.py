@@ -383,6 +383,7 @@ class Salesforce:
             proxies=self.proxies,
             session=self.session,
             salesforce=self,
+            parse_float=self._parse_float,
             object_pairs_hook=self._object_pairs_hook
             )
 
