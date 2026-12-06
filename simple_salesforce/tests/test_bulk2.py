@@ -493,6 +493,42 @@ class TestSFBulk2Type(unittest.TestCase):
         self.assertEqual(self.expected_query, results)
 
     @responses.activate
+    def test_get_all_ingest_records_preserves_multiline_fields(self):
+        """Preserve embedded newlines in every ingest result category."""
+        client = Salesforce(
+            session_id=tests.SESSION_ID,
+            instance_url=tests.SERVER_URL,
+            session=requests.Session(),
+        )
+        result_types = {
+            "successfulResults": "successfulRecords",
+            "failedResults": "failedRecords",
+            "unprocessedRecords": "unprocessedRecords",
+        }
+        for index, newline in enumerate(("\n", "\r\n")):
+            with self.subTest(newline=repr(newline)):
+                job_id = f"Job-{index}"
+                description = f'first{newline}second, "quoted"'
+                body = (
+                    f'"Id","Description"{newline}'
+                    f'"001","first{newline}second, ""quoted"""{newline}'
+                )
+                for result_type in result_types:
+                    responses.add(
+                        responses.GET,
+                        re.compile(
+                            rf"^https://.*/jobs/ingest/{job_id}/{result_type}$"
+                        ),
+                        body=body,
+                        status=http.OK,
+                    )
+
+                results = client.bulk2.Contact.get_all_ingest_records(job_id)
+                expected = [{"Id": "001", "Description": description}]
+                for result_key in result_types.values():
+                    self.assertEqual(expected, results[result_key])
+
+    @responses.activate
     def test_get_failed_record_results(self):
         """Test bulk2 get failed records"""
         operation = Operation.insert

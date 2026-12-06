@@ -1376,24 +1376,30 @@ class SFBulk2Type:
             Fields from the original CSV request data:	[various]
             Fields: [various] Fields from the original CSV request data
         """
-        successful_records = csv.DictReader(self.get_successful_records(
-            job_id=job_id,
-            file=file
-            ).splitlines(),
-                                            delimiter=',',
-                                            lineterminator='\n', )
-        failed_records = csv.DictReader(self.get_failed_records(
-            job_id=job_id,
-            file=file
-            ).splitlines(),
-                                        delimiter=',',
-                                        lineterminator='\n', )
-        unprocessed_records = csv.DictReader(self.get_unprocessed_records(
-            job_id=job_id,
-            file=file
-            ).splitlines(),
-                                             delimiter=',',
-                                             lineterminator='\n', )
+        successful_records = csv.DictReader(
+            io.StringIO(
+                self.get_successful_records(job_id=job_id, file=file),
+                newline="",
+            ),
+            delimiter=",",
+            lineterminator="\n",
+        )
+        failed_records = csv.DictReader(
+            io.StringIO(
+                self.get_failed_records(job_id=job_id, file=file),
+                newline="",
+            ),
+            delimiter=",",
+            lineterminator="\n",
+        )
+        unprocessed_records = csv.DictReader(
+            io.StringIO(
+                self.get_unprocessed_records(job_id=job_id, file=file),
+                newline="",
+            ),
+            delimiter=",",
+            lineterminator="\n",
+        )
         return {
             'successfulRecords': list(successful_records),
             'failedRecords': list(failed_records),
