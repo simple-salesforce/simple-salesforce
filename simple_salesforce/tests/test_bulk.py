@@ -20,19 +20,6 @@ from simple_salesforce.exceptions import SalesforceGeneralError
 class TestSFBulkHandler(unittest.TestCase):
     """Test for SFBulkHandler"""
 
-    def test_bulk_handler(self):
-        """Test bulk handler creation"""
-        session = requests.Session()
-        client = Salesforce(session_id=tests.SESSION_ID,
-                            instance_url=tests.SERVER_URL,
-                            session=session)
-        bulk_handler = client.bulk
-
-        self.assertIs(tests.SESSION_ID, bulk_handler.session_id)
-        self.assertIs(client.bulk_url, bulk_handler.bulk_url)
-        self.assertEqual(tests.BULK_HEADERS, bulk_handler.headers)
-
-
     def test_detailed_results_decode_batch_request_once(self):
         """Reuse decoded upload records when building detailed results."""
         client = Salesforce(session_id=tests.SESSION_ID,
@@ -67,6 +54,18 @@ class TestSFBulkHandler(unittest.TestCase):
             {"Name": "Second", "success": False},
         ]])
         request.json.assert_called_once_with()
+
+    def test_bulk_handler(self):
+        """Test bulk handler creation"""
+        session = requests.Session()
+        client = Salesforce(session_id=tests.SESSION_ID,
+                            instance_url=tests.SERVER_URL,
+                            session=session)
+        bulk_handler = client.bulk
+
+        self.assertIs(tests.SESSION_ID, bulk_handler.session_id)
+        self.assertIs(client.bulk_url, bulk_handler.bulk_url)
+        self.assertEqual(tests.BULK_HEADERS, bulk_handler.headers)
 
 
 class TestSFBulkType(unittest.TestCase):
