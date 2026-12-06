@@ -173,15 +173,29 @@ def _split_csv(
 
     def _flush(header, records):
         buffer = io.StringIO()
+        # Tell the writer to quote fields containing either CR or LF.
         writer = csv.writer(
             buffer,
             delimiter=dl,
-            lineterminator=le,
+            lineterminator="\r\n",
             quoting=quoting,
         )
-        writer.writerow(header)
-        writer.writerows(records)
-        return buffer
+        if le == "\r\n":
+            writer.writerow(header)
+            writer.writerows(records)
+            return buffer.getvalue()
+
+        # Strip only the CR from each record terminator, preserving field data.
+        def write_lf(row):
+            writer.writerow(row)
+            buffer.seek(buffer.tell() - 2)
+            buffer.write("\n")
+            buffer.truncate()
+
+        write_lf(header)
+        for row in records:
+            write_lf(row)
+        return buffer.getvalue()
 
     def _split(csv_reader) -> Generator[Tuple[int, str], None, None]:
         fieldnames = next(csv_reader)
@@ -194,17 +208,18 @@ def _split_csv(
             bytes_size += line_data_size
             if records_size > _max_records or bytes_size > max_bytes:
                 if buff:
-                    yield records_size - 1, _flush(fieldnames, buff).getvalue()
+                    yield records_size - 1, _flush(fieldnames, buff)
                 records_size = 1
                 bytes_size = line_data_size
                 buff = [line]
             else:
                 buff.append(line)
         if buff:
-            yield records_size, _flush(fieldnames, buff).getvalue()
+            yield records_size, _flush(fieldnames, buff)
 
     if filename:
         with open(filename,
+                  newline="",
                   encoding="utf-8"
                   ) as bis:
             reader = csv.reader(
@@ -233,6 +248,7 @@ def _count_csv(
     le = _line_ending_char[line_ending]
     if filename:
         with open(filename,
+                  newline="",
                   encoding="utf-8"
                   ) as bis:
             reader = csv.reader(
@@ -292,6 +308,7 @@ def _get_csv_fieldnames(
     le = _line_ending_char[line_ending]
     if filename:
         with open(filename,
+                  newline="",
                   encoding="utf-8"
                   ) as bis:
             reader = csv.reader(
