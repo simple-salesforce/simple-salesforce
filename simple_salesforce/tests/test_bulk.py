@@ -33,6 +33,44 @@ class TestSFBulkHandler(unittest.TestCase):
         self.assertEqual(tests.BULK_HEADERS, bulk_handler.headers)
 
 
+    def test_failed_batch_upload_aborts_job(self):
+        """Abort both write and query jobs after a failed submission."""
+        client = Salesforce(session_id=tests.SESSION_ID,
+                            instance_url=tests.SERVER_URL)
+        contact = client.bulk.Contact
+        job_url = f"{client.bulk_url}job"
+        upload_error = requests.ConnectionError("batch upload failed")
+
+        for submit in (
+            lambda: contact.insert([{"Name": "Example"}]),
+            lambda: contact.insert(
+                [{"Name": "Example"}, {"Name": "Another"}], batch_size="auto",
+            ),
+            lambda: contact.query("SELECT Id FROM Contact"),
+        ):
+            for abort_status in (http.OK, http.INTERNAL_SERVER_ERROR):
+                record = responses.RequestsMock(
+                    assert_all_requests_are_fired=False,
+                )
+                with self.subTest(abort_status=abort_status), record as server:
+                    server.post(job_url, json={"id": "Job-1"})
+                    server.post(f"{job_url}/Job-1/batch", body=upload_error)
+                    abort = server.post(
+                        f"{job_url}/Job-1", json={"state": "Aborted"},
+                        status=abort_status,
+                    )
+
+                    with self.assertRaises(requests.ConnectionError) as raised:
+                        submit()
+
+                    self.assertIs(raised.exception, upload_error)
+                    self.assertEqual(abort.call_count, 1)
+                    self.assertEqual(
+                        json.loads(abort.calls[0].request.body),
+                        {"state": "Aborted"},
+                    )
+
+
 class TestSFBulkType(unittest.TestCase):
     """Test SFBulkType"""
 
