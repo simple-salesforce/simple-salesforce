@@ -537,12 +537,12 @@ class SFBulkType:
                                                batch_id=batch['id']
                                                )
 
-            if batch_status['state'] == 'Failed':
-                raise SalesforceGeneralError('',
-                                             batch_status['state'],
-                                             batch_status['jobId'],
-                                             batch_status['stateMessage']
-                                             )
+            state = batch_status['state']
+            if state != 'Completed':
+                message = (batch_status.get('stateMessage')
+                           or f'Query batch ended with state {state}')
+                raise SalesforceGeneralError('', state, batch_status['jobId'],
+                                             message)
             results = self._get_batch_results(job_id=batch['jobId'],
                                               batch_id=batch['id'],
                                               operation=operation
