@@ -9,6 +9,7 @@ import textwrap
 import unittest
 from contextlib import contextmanager
 from functools import partial
+from pathlib import Path
 from unittest.mock import patch
 
 import requests
@@ -16,7 +17,7 @@ import responses
 
 from simple_salesforce import tests
 from simple_salesforce.api import Salesforce
-from simple_salesforce.bulk2 import JobState, Operation, SalesforceBulkV2LoadError
+from simple_salesforce.bulk2 import JobState, LineEnding, Operation, SalesforceBulkV2LoadError
 
 # pylint: disable=line-too-long,missing-docstring
 
@@ -240,6 +241,21 @@ class TestSFBulk2Type(unittest.TestCase):
         self.assertIs("Contact", contact.object_name)
         self.assertIs(client.bulk2_url, contact.bulk2_url)
         self.assertEqual(tests.BULKv2_HEADERS, contact.headers)
+
+    def test_insert_csv_preserves_quoted_newlines(self):
+        contact = Salesforce(session_id="session", instance="example.com").bulk2.Contact
+        for line_ending, separator in ((LineEnding.LF, "\n"), (LineEnding.CRLF, "\r\n")):
+            with self.subTest(line_ending=line_ending), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "contacts.csv"
+                path.write_bytes(b'Surname,Description\r\nSmith,"first\r\nsecond\rthird"\r\n')
+                with patch.object(contact, "_upload_data", return_value={}) as upload:
+                    contact.insert(csv_file=str(path), line_ending=line_ending)
+
+                count, payload = upload.call_args.args[1]
+                self.assertEqual(count, 1)
+                self.assertEqual(
+                    payload, f'Surname,Description{separator}Smith,"first\r\nsecond\rthird"{separator}'
+                )
 
     @responses.activate
     def test_insert(self):
