@@ -553,6 +553,33 @@ class TestSFBulk2Type(unittest.TestCase):
                 self.assertEqual(expected_results, bis.read())
 
     @responses.activate
+    def test_ingest_result_csv_encoding(self):
+        client = Salesforce(
+            session_id=tests.SESSION_ID,
+            instance_url=tests.SERVER_URL,
+            session=requests.Session(),
+        )
+        expected = "Name\nMontréal\n"
+        for method, endpoint, content_type, encoding in (
+            (client.bulk2.Contact.get_successful_records,
+             "successfulResults", "text/csv", "utf-8"),
+            (client.bulk2.Contact.get_failed_records,
+             "failedResults", "text/csv", "utf-8"),
+            (client.bulk2.Contact.get_unprocessed_records,
+             "unprocessedRecords", "text/csv", "utf-8"),
+            (client.bulk2.Contact.get_successful_records,
+             "successfulResults", "text/csv; charset=iso-8859-1", "iso-8859-1"),
+        ):
+            with self.subTest(endpoint=endpoint, content_type=content_type):
+                responses.add(
+                    responses.GET,
+                    f"{client.bulk2_url}ingest/Job-1/{endpoint}",
+                    body=expected.encode(encoding),
+                    content_type=content_type,
+                )
+                self.assertEqual(expected, method("Job-1"))
+
+    @responses.activate
     def test_get_unprocessed_record_results(self):
         """Test bulk2 get unprocessed records"""
         operation = Operation.insert

@@ -14,6 +14,7 @@ import tempfile
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from email.message import Message
 from enum import Enum
 from functools import partial
 from time import sleep
@@ -770,6 +771,9 @@ class _Bulk2Client:
             session=self.session,
             headers=headers
             )
+        content_type = Message()
+        content_type["Content-Type"] = result.headers.get("Content-Type", "")
+        result.encoding = content_type.get_content_charset() or "utf-8"
         return result.text
 
     def download_ingest_results(
