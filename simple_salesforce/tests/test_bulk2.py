@@ -65,15 +65,13 @@ class TestSFBulk2Handler(unittest.TestCase):
             with self.subTest(wait=wait):
                 sleeps = []
 
-                def sleep(seconds):
-                    sleeps.append(seconds)
-
+                client_path = "simple_salesforce.bulk2._Bulk2Client"
                 with (
-                    patch("simple_salesforce.bulk2.monotonic", lambda: sum(sleeps)),
-                    patch("simple_salesforce.bulk2.sleep", sleep),
-                    patch.object(account._client, "DEFAULT_WAIT_TIMEOUT_SECONDS", 3),
-                    patch.object(account._client, "create_job", return_value={"id": "Job-1"}),
-                    patch.object(account._client, "get_job", return_value={"state": "InProgress"}),
+                    patch("simple_salesforce.bulk2.monotonic", lambda log=sleeps: sum(log)),
+                    patch("simple_salesforce.bulk2.sleep", sleeps.append),
+                    patch(f"{client_path}.DEFAULT_WAIT_TIMEOUT_SECONDS", 3),
+                    patch(f"{client_path}.create_job", return_value={"id": "Job-1"}),
+                    patch(f"{client_path}.get_job", return_value={"state": "InProgress"}),
                     self.assertRaisesRegex(SalesforceOperationError, "Job timeout"),
                 ):
                     list(account.query("SELECT Id FROM Account", wait=wait))
