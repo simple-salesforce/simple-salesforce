@@ -793,7 +793,8 @@ class _Bulk2Client:
                     url=url,
                     method="GET",
                     session=self.session,
-                    headers=headers
+                    headers=headers,
+                    stream=True,
                     )
                 ) as result, open(file,
                                   "wb"

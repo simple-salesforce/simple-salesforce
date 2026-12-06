@@ -548,7 +548,11 @@ class TestSFBulk2Type(unittest.TestCase):
 
         make_responses()
         with temp_csv_file() as csv_file:
-            client.bulk2.Contact.get_failed_records("Job-1", file=csv_file)
+            with patch.object(
+                client.session, "request", wraps=client.session.request
+            ) as request:
+                client.bulk2.Contact.get_failed_records("Job-1", file=csv_file)
+            self.assertTrue(request.call_args.kwargs.get("stream"))
             with open(csv_file, "r", encoding="utf-8") as bis:
                 self.assertEqual(expected_results, bis.read())
 
