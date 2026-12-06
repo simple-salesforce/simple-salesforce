@@ -611,3 +611,30 @@ class TestSFBulk2Type(unittest.TestCase):
             client.bulk2.Contact.get_unprocessed_records("Job-1", file=csv_file)
             with open(csv_file, "r", encoding="utf-8") as bis:
                 self.assertEqual(expected_results, bis.read())
+
+    def test_query_download_cleans_up_after_interrupted_page(self):
+        contact = Salesforce(session_id="session", instance="example.com").bulk2.Contact
+
+        def interrupted_stream():
+            yield b"Name\nPart"
+            raise requests.exceptions.ChunkedEncodingError("disconnected")
+
+        with tempfile.TemporaryDirectory() as directory:
+            existing = os.path.join(directory, "previous.csv")
+            with open(existing, "wb") as output:
+                output.write(b"previous download")
+            with (
+                patch.object(contact._client, "create_job", return_value={"id": "job"}),
+                patch.object(contact._client, "wait_for_job"),
+                patch("simple_salesforce.bulk2.call_salesforce") as request,
+            ):
+                response = request.return_value
+                response.headers = {"Sforce-Locator": "next", "Sforce-NumberOfRecords": "1"}
+                response.iter_content.side_effect = [iter([b"Name\nFirst\n"]), interrupted_stream()]
+                with self.assertRaises(requests.exceptions.ChunkedEncodingError):
+                    contact.download("SELECT Name FROM Contact", directory)
+
+            self.assertEqual(response.close.call_count, 2)
+            self.assertEqual(os.listdir(directory), ["previous.csv"])
+            with open(existing, "rb") as output:
+                self.assertEqual(output.read(), b"previous download")

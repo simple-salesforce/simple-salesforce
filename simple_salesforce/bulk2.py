@@ -13,7 +13,7 @@ import sys
 import tempfile
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, suppress
 from enum import Enum
 from functools import partial
 from time import sleep
@@ -673,42 +673,50 @@ class _Bulk2Client:
             self.JSON_CONTENT_TYPE,
             self.CSV_CONTENT_TYPE
             )
-        with closing(
-                call_salesforce(
-                    url=url,
-                    method="GET",
-                    session=self.session,
-                    headers=headers,
-                    params=params,
-                    stream=True,
+        page_file = None
+        try:
+            with closing(
+                    call_salesforce(
+                        url=url,
+                        method="GET",
+                        session=self.session,
+                        headers=headers,
+                        params=params,
+                        stream=True,
+                        )
+                    ) as result, tempfile.NamedTemporaryFile(
+                "wb",
+                dir=path,
+                suffix=".csv",
+                delete=False
+                ) as bos:
+                page_file = bos.name
+                locator = result.headers.get("Sforce-Locator",
+                                             ""
+                                             )
+                if locator == "null":
+                    locator = ""
+                number_of_records = int(
+                    result.headers["Sforce-NumberOfRecords"]
                     )
-                ) as result, tempfile.NamedTemporaryFile(
-            "wb",
-            dir=path,
-            suffix=".csv",
-            delete=False
-            ) as bos:
-            locator = result.headers.get("Sforce-Locator",
-                                         ""
-                                         )
-            if locator == "null":
-                locator = ""
-            number_of_records = int(
-                result.headers["Sforce-NumberOfRecords"]
-                )
-            for chunk in result.iter_content(chunk_size=chunk_size):
-                bos.write(self.filter_null_bytes(chunk))
-            # check the file exists
-            if os.path.isfile(bos.name):
-                return {
-                    "locator": locator,
-                    "number_of_records": number_of_records,
-                    "file": bos.name,
-                    }
-            raise SalesforceBulkV2LoadError(
-                f"The IO/Error occured while verifying binary data. "
-                f"File {bos.name} doesn't exist, url: {url}, "
-                )
+                for chunk in result.iter_content(chunk_size=chunk_size):
+                    bos.write(self.filter_null_bytes(chunk))
+                # check the file exists
+                if os.path.isfile(bos.name):
+                    return {
+                        "locator": locator,
+                        "number_of_records": number_of_records,
+                        "file": bos.name,
+                        }
+                raise SalesforceBulkV2LoadError(
+                    f"The IO/Error occured while verifying binary data. "
+                    f"File {bos.name} doesn't exist, url: {url}, "
+                    )
+        except BaseException:
+            if page_file is not None:
+                with suppress(OSError):
+                    os.unlink(page_file)
+            raise
 
     def upload_job_data(
             self,
@@ -1256,6 +1264,8 @@ class SFBulk2Type:
             ) -> List[QueryResult]:
         """bulk 2.0 query stream to file, avoiding high memory usage
 
+        Files created by this call are discarded if a page cannot be downloaded.
+
         Arguments:
         * query -- SOQL query
         * max_records -- max records to retrieve per batch, default 50000
@@ -1281,18 +1291,24 @@ class SFBulk2Type:
                                   )
 
         results = []
-        locator = "INIT"
-        while locator:
-            if locator == "INIT":
-                locator = ""
-            result = self._client.download_job_data(
-                path,
-                job_id,
-                locator,
-                max_records
-                )
-            locator = result["locator"]
-            results.append(result)
+        try:
+            locator = "INIT"
+            while locator:
+                if locator == "INIT":
+                    locator = ""
+                result = self._client.download_job_data(
+                    path,
+                    job_id,
+                    locator,
+                    max_records
+                    )
+                locator = result["locator"]
+                results.append(result)
+        except BaseException:
+            for page in results:
+                with suppress(OSError):
+                    os.unlink(page["file"])
+            raise
         return results
 
     def _retrieve_ingest_records(
