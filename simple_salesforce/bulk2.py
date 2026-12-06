@@ -2,7 +2,6 @@
 
 import copy
 import csv
-import datetime
 import http.client as http
 import io
 import json
@@ -16,7 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from enum import Enum
 from functools import partial
-from time import sleep
+from time import monotonic, sleep
 from typing import Any, AnyStr, Dict, Generator, List, MutableMapping, \
     Optional, Tuple, Union
 from typing_extensions import Literal, NotRequired, TypedDict
@@ -482,15 +481,14 @@ class _Bulk2Client:
             wait: float = 0.5
             ) -> Literal[JobState.job_complete]:
         """Wait for job completion or timeout"""
-        expiration_time: datetime.datetime = (
-            datetime.datetime.now() +
-            datetime.timedelta(seconds=self.DEFAULT_WAIT_TIMEOUT_SECONDS)
-            )
+        deadline = monotonic() + self.DEFAULT_WAIT_TIMEOUT_SECONDS
         job_status = JobState.in_progress if is_query else JobState.open
-        delay_timeout = 0.0
+        delay = wait
         delay_cnt = 0
-        sleep(wait)
-        while datetime.datetime.now() < expiration_time:
+        while (remaining := deadline - monotonic()) > 0:
+            sleep(min(delay, remaining))
+            if monotonic() >= deadline:
+                break
             job_info = self.get_job(job_id,
                                     is_query
                                     )
@@ -507,10 +505,9 @@ class _Bulk2Client:
                         )
                 return job_status  # JobComplete
 
-            if delay_timeout < self.MAX_CHECK_INTERVAL_SECONDS:
-                delay_timeout = wait + math.exp(delay_cnt) / 1000.0
+            if delay_cnt == 0 or delay < self.MAX_CHECK_INTERVAL_SECONDS:
+                delay = wait + math.exp(delay_cnt) / 1000.0
                 delay_cnt += 1
-            sleep(delay_timeout)
         raise SalesforceOperationError(f"Job timeout. Job status: {job_status}")
 
     def abort_job(self,
