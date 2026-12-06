@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from enum import Enum
 from functools import partial
+from shutil import copyfileobj
 from time import sleep
 from typing import Any, AnyStr, Dict, Generator, List, MutableMapping, \
     Optional, Tuple, Union
@@ -788,18 +789,22 @@ class _Bulk2Client:
             self.JSON_CONTENT_TYPE,
             self.CSV_CONTENT_TYPE
             )
-        with closing(
-                call_salesforce(
-                    url=url,
-                    method="GET",
-                    session=self.session,
-                    headers=headers
-                    )
-                ) as result, open(file,
-                                  "wb"
-                                  ) as bos:
-            for chunk in result.iter_content(chunk_size=chunk_size):
-                bos.write(self.filter_null_bytes(chunk))
+        # Stage the response on disk before truncating an existing destination.
+        with tempfile.TemporaryFile() as staged:
+            with closing(
+                    call_salesforce(
+                        url=url,
+                        method="GET",
+                        session=self.session,
+                        headers=headers,
+                        stream=True,
+                        )
+                    ) as result:
+                for chunk in result.iter_content(chunk_size=chunk_size):
+                    staged.write(self.filter_null_bytes(chunk))
+            staged.seek(0)
+            with open(file, "wb") as output:
+                copyfileobj(staged, output)
 
         if not os.path.exists(file):
             raise SalesforceBulkV2LoadError(
