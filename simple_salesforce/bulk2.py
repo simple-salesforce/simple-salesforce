@@ -1370,12 +1370,25 @@ class SFBulk2Type:
             ) -> Dict[str, List[Any]]:
         """Get all ingest record results for job
 
+        Returns the three result sets in memory. To download CSV files, call
+        get_successful_records, get_failed_records and get_unprocessed_records
+        with a different file path for each result set.
+
+        Raises:
+            ValueError: A single output file would overwrite earlier results.
+
         Results Property:
             sf__Id:	[string] ID of the record
             sf__Created: [boolean] Indicates if the record was created
             Fields from the original CSV request data:	[various]
             Fields: [various] Fields from the original CSV request data
         """
+        if file:
+            raise ValueError(
+                "get_all_ingest_records cannot save three results to one file. "
+                "Use get_successful_records, get_failed_records and "
+                "get_unprocessed_records with separate files."
+                )
         successful_records = csv.DictReader(self.get_successful_records(
             job_id=job_id,
             file=file
