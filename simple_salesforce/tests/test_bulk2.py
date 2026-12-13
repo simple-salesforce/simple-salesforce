@@ -553,6 +553,39 @@ class TestSFBulk2Type(unittest.TestCase):
                 self.assertEqual(expected_results, bis.read())
 
     @responses.activate
+    def test_all_ingest_records_rejects_shared_output_file(self):
+        client = Salesforce(
+            session_id=tests.SESSION_ID,
+            instance_url=tests.SERVER_URL,
+            session=requests.Session(),
+        )
+        for endpoint in ("successfulResults", "failedResults", "unprocessedRecords"):
+            responses.add(
+                responses.GET,
+                f"{client.bulk2_url}ingest/Job-1/{endpoint}",
+                body=f"Name\n{endpoint}\n",
+            )
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "results.csv")
+            with open(path, "wb") as output:
+                output.write(b"existing results")
+            with self.assertRaisesRegex(ValueError, "separate files"):
+                client.bulk2.Contact.get_all_ingest_records("Job-1", file=path)
+            self.assertEqual(len(responses.calls), 0)
+            with open(path, "rb") as original:
+                self.assertEqual(original.read(), b"existing results")
+
+        self.assertEqual(
+            client.bulk2.Contact.get_all_ingest_records("Job-1"),
+            {
+                "successfulRecords": [{"Name": "successfulResults"}],
+                "failedRecords": [{"Name": "failedResults"}],
+                "unprocessedRecords": [{"Name": "unprocessedRecords"}],
+            },
+        )
+
+    @responses.activate
     def test_get_unprocessed_record_results(self):
         """Test bulk2 get unprocessed records"""
         operation = Operation.insert
