@@ -112,6 +112,16 @@ def test_count_csv(simple_csv_data, quoting, line_ending, column_delimiter):
     assert record_count == 3
 
 
+def test_split_csv_file_preserves_quoted_line_breaks(tmp_path):
+    path = tmp_path / "contacts.csv"
+    data = 'Id,Notes\r\n1,"first\r\nsecond"\r\n2,"last"\r\n'
+    path.write_bytes(data.encode("utf-8"))
+
+    parts = list(_split_csv(filename=str(path), line_ending=LineEnding.CRLF))
+
+    assert parts == [(2, 'Id,Notes\r\n1,"first\r\nsecond"\r\n2,last\r\n')]
+
+
 # Tests for split_csv
 @pytest.mark.parametrize("quoting", [csv.QUOTE_ALL, csv.QUOTE_MINIMAL, csv.QUOTE_NONE])
 @pytest.mark.parametrize("line_ending", [LineEnding.LF, LineEnding.CRLF])
