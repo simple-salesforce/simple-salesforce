@@ -205,6 +205,7 @@ def _split_csv(
 
     if filename:
         with open(filename,
+                  newline="",
                   encoding="utf-8"
                   ) as bis:
             reader = csv.reader(
@@ -233,6 +234,7 @@ def _count_csv(
     le = _line_ending_char[line_ending]
     if filename:
         with open(filename,
+                  newline="",
                   encoding="utf-8"
                   ) as bis:
             reader = csv.reader(
@@ -292,6 +294,7 @@ def _get_csv_fieldnames(
     le = _line_ending_char[line_ending]
     if filename:
         with open(filename,
+                  newline="",
                   encoding="utf-8"
                   ) as bis:
             reader = csv.reader(
