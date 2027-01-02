@@ -37,6 +37,12 @@ class TestXMLParser(unittest.TestCase):
         expected = '2014-03-22T00%3A00%3A00-07%3A00'
         self.assertEqual(result, expected)
 
+        naive_date = datetime.date(2026, 1, 1)
+        self.assertEqual(date_to_iso8601(naive_date), '2026-01-01T00%3A00%3A00')
+
+        naive_dt = datetime.datetime(2026, 1, 1, 12, 30, 0)
+        self.assertEqual(date_to_iso8601(naive_dt), '2026-01-01T12%3A30%3A00')
+
 
 class TestExceptionHandler(unittest.TestCase):
     """Test the exception router"""
